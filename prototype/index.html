@@ -22,14 +22,14 @@ small{font-size:15px}h2{font-size:24px;line-height:1.4}h3{font-size:19px}
 progress{accent-color:var(--blue);border:0;border-radius:0;overflow:hidden;background:var(--pale)}
 progress::-webkit-progress-bar{background:var(--pale)}progress::-webkit-progress-value{background:var(--blue)}progress::-moz-progress-bar{background:var(--blue)}
 @media(max-width:540px){main{margin:0 auto;padding:18px}header{padding:24px 0 125px;min-height:0}header::before{width:135px;height:115px;right:0;top:auto;bottom:0}header::after{width:65px;height:65px;right:125px;bottom:8px}section{padding:20px}button{margin:4px;padding:10px 12px}}
-</style></head><body><main><header><p class="tag">通勤時間 · 無聲練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><section aria-label="本輪練習進度"><h2>本輪練習進度</h2><p id="progressText" role="status" aria-live="polite">已完成 0 / 6 題 · 首次答對 0 題</p><progress id="progressBar" max="6" value="0" style="width:100%;height:20px" aria-label="本輪完成題數"></progress><small>每題答對後計為完成；首次答對指第一次檢查就正確且未看完整答案。進度會自動保存在目前瀏覽器，重新開啟可接續；開始新一輪才會歸零。</small><p id="saveStatus" role="status" aria-live="polite"></p><button id="restart">重新開始本輪</button></section><section aria-labelledby="exerciseTitle"><p class="tag" id="level"></p><h2 id="exerciseTitle">點選詞塊，組出完整句子</h2><p id="prompt"></p><small>依順序點選詞塊；點選答案中的詞塊可放回。</small><h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div><h3>可用詞塊</h3><div id="bank" lang="ja"></div><div><button id="check" class="primary">檢查答案</button><button id="reset">重新排列</button><button id="hint">給我提示</button><button id="next" hidden>下一題</button></div><p id="feedback" role="status" aria-live="polite"></p><p id="hintText" aria-live="polite"></p></section></main><script>
+</style></head><body><main><header><p class="tag">通勤時間 · 無聲練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><section aria-label="本輪練習進度"><h2>本輪練習進度</h2><p id="progressText" role="status" aria-live="polite">已完成 0 / 6 題 · 首次答對 0 題</p><progress id="progressBar" max="6" value="0" style="width:100%;height:20px" aria-label="本輪完成題數"></progress><small>每題答對後計為完成；首次答對指第一次檢查就正確且未看完整答案。進度會自動保存在目前瀏覽器，重新開啟可接續；開始新一輪才會歸零。</small><p id="saveStatus" role="status" aria-live="polite"></p><button id="restart">重新開始本輪</button></section><section aria-labelledby="exerciseTitle"><p class="tag" id="level"></p><h2 id="exerciseTitle">點選詞塊，組出完整句子</h2><p id="prompt"></p><small>依順序點選詞塊；部分助詞需獨立選出。點選答案中的詞塊可放回。</small><h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div><h3>可用詞塊</h3><div id="bank" lang="ja"></div><div><button id="check" class="primary">檢查答案</button><button id="reset">重新排列</button><button id="hint">給我提示</button><button id="next" hidden>下一題</button></div><p id="feedback" role="status" aria-live="polite"></p><p id="hintText" aria-live="polite"></p></section></main><script>
 const questions=[
-{zh:'我喝咖啡。',parts:['私は','コーヒーを','飲みます。'],note:'「は」標示主題，「を」標示喝的對象。',hints:['飲みます（のみます）：喝。','主題 は ＋ 飲品 を ＋ 飲みます。']},
-{zh:'我每天早上喝咖啡。',parts:['私は','毎朝','コーヒーを','飲みます。'],note:'毎朝（まいあさ）是「每天早上」，通常不加時間助詞「に」。',hints:['毎朝（まいあさ）：每天早上。','主題 ＋ 時間 ＋ 飲品 を ＋ 動詞。']},
-{zh:'我每天早上在家喝咖啡。',parts:['私は','毎朝','家で','コーヒーを','飲みます。'],note:'「家で」表示動作發生的場所；家讀作「いえ」。',hints:['家で（いえで）：在家。','主題 ＋ 時間 ＋ 地點 で ＋ 對象 を ＋ 動詞。']},
-{zh:'因為明天有考試，所以今晚我在家讀書。',parts:['明日は','試験が','あるので、','今晩は','家で','勉強します。'],note:'「ので」表示原因。試験（しけん）：考試；今晩（こんばん）：今晚。',hints:['試験がある：有考試；勉強します：讀書、學習。','原因 ＋ ので、＋ 時間 ＋ 地點 で ＋ 動作。']},
-{zh:'今晚我打算在家讀書。',parts:['今晩は','家で','勉強する','つもりです。'],note:'動詞辭書形 ＋ つもりです：打算做某事。「勉強します」的辭書形是「勉強する」。',hints:['つもりです：打算。','時間 ＋ 地點 で ＋ 動詞辭書形 ＋ つもりです。']},
-{zh:'因為明天有考試，所以今晚我打算在家邊喝咖啡邊讀書。',parts:['明日は','試験が','あるので、','今晩は','家で','コーヒーを','飲みながら','勉強する','つもりです。'],note:'「飲みながら」表示一邊喝；「勉強するつもりです」表示打算讀書。ながら前接動詞ます形去掉ます的形式。',hints:['飲みながら（のみながら）：邊喝；つもりです：打算。','原因 ので、＋ 時間 ＋ 地點 で ＋ 飲品 を ＋ 飲みながら ＋ 勉強するつもりです。']}
+{zh:'我喝咖啡。',parts:['私は','コーヒーを','飲みます。'],note:'暖身題：「は」標示主題，「を」標示喝的對象。',hints:['飲みます（のみます）：喝。','主題 は ＋ 飲品 を ＋ 飲みます。']},
+{zh:'我晚上不喝咖啡。（先放「私は」，再放時間）',parts:['私','は','夜','コーヒー','を','飲みません。'],note:'夜（よる）：晚上。「飲みません」是「飲みます」的禮貌否定形。留意喝的對象後面接「を」。',hints:['飲みません（のみません）：不喝。','私 は ＋ 時間 ＋ 飲品 を ＋ 否定動詞。']},
+{zh:'我昨天在圖書館讀書了。（先放「私は」）',parts:['私','は','昨日','図書館','で','勉強しました。'],note:'昨日（きのう）：昨天；図書館（としょかん）：圖書館。「で」標示動作場所；「勉強しました」是禮貌過去式。',hints:['図書館：圖書館；勉強しました：讀書了。','私 は ＋ 昨日 ＋ 場所 で ＋ 過去式動詞。']},
+{zh:'因為今天下雨，所以我在家讀書。（先說原因，再說「家で」）',parts:['今日','は','雨','が','降っているので、','家','で','勉強します。'],note:'雨が降っている（あめがふっている）：正在下雨。「ので」連接原因與結果；動作場所用「で」。',hints:['降っているので：因為正在下（雨）。','今日 は ＋ 雨 が ＋ 降っているので、＋ 家 で ＋ 勉強します。']},
+{zh:'今晚我打算在家讀書。',parts:['今晩は','家','で','勉強する','つもりです。'],note:'今晩（こんばん）：今晚。「つもりです」前接動詞辭書形，所以用「勉強する」，不用「勉強します」。',hints:['つもりです：打算；勉強する：讀書（辭書形）。','時間 ＋ 場所 で ＋ 動詞辭書形 ＋ つもりです。']},
+{zh:'因為明天有考試，所以今晚我打算在家邊喝咖啡邊讀書。',parts:['明日は','試験が','あるので、','今晩は','家で','コーヒーを','飲みながら','勉強する','つもりです。'],note:'綜合挑戰：試験（しけん）是考試。「飲みながら」表示一邊喝；「勉強するつもりです」表示打算讀書。ながら前接動詞ます形去掉ます的形式。',hints:['飲みながら（のみながら）：邊喝；つもりです：打算。','原因 ので、＋ 時間 ＋ 地點 で ＋ 飲品 を ＋ 飲みながら ＋ 勉強するつもりです。']}
 ];
 let index=0,selected=[],options=[],hintLevel=0,solved=false,completed=0,firstCorrect=0,attempts=0,answerRevealed=false;
 const el=id=>document.getElementById(id);
@@ -70,7 +70,7 @@ function render(){
  el('hint').disabled=hintLevel>=3;
  const q=questions[index];
  el('hintText').textContent=hintLevel===0?'':hintLevel<3?q.hints[hintLevel-1]:'完整示範：'+q.parts.join('');
- el('level').textContent='句子擴寫 · 第 '+(index+1)+' / '+questions.length+' 階';
+ el('level').textContent='暖身到小挑戰 · 第 '+(index+1)+' / '+questions.length+' 階';
  el('prompt').textContent=q.zh;
  el('next').hidden=!solved;
  el('next').textContent=index===questions.length-1?'再練一輪':'下一題';
