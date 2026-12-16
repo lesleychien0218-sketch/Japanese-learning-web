@@ -22,7 +22,7 @@ small{font-size:15px}h2{font-size:24px;line-height:1.4}h3{font-size:19px}
 progress{accent-color:var(--blue);border:0;border-radius:0;overflow:hidden;background:var(--pale)}
 progress::-webkit-progress-bar{background:var(--pale)}progress::-webkit-progress-value{background:var(--blue)}progress::-moz-progress-bar{background:var(--blue)}
 @media(max-width:540px){main{margin:0 auto;padding:18px}header{padding:24px 0 125px;min-height:0}header::before{width:135px;height:115px;right:0;top:auto;bottom:0}header::after{width:65px;height:65px;right:125px;bottom:8px}section{padding:20px}button{margin:4px;padding:10px 12px}}
-</style></head><body><main><header><p class="tag">通勤時間 · 無聲練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><section aria-label="本輪練習進度"><h2>本輪練習進度</h2><p id="progressText" role="status" aria-live="polite">已完成 0 / 6 題 · 首次答對 0 題</p><progress id="progressBar" max="6" value="0" style="width:100%;height:20px" aria-label="本輪完成題數"></progress><small>每題答對後計為完成；首次答對指第一次檢查就正確且未看完整答案。重新整理或開始新一輪會歸零。</small></section><section aria-labelledby="exerciseTitle"><p class="tag" id="level"></p><h2 id="exerciseTitle">點選詞塊，組出完整句子</h2><p id="prompt"></p><small>依順序點選詞塊；點選答案中的詞塊可放回。</small><h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div><h3>可用詞塊</h3><div id="bank" lang="ja"></div><div><button id="check" class="primary">檢查答案</button><button id="reset">重新排列</button><button id="hint">給我提示</button><button id="next" hidden>下一題</button></div><p id="feedback" role="status" aria-live="polite"></p><p id="hintText" aria-live="polite"></p></section></main><script>
+</style></head><body><main><header><p class="tag">通勤時間 · 無聲練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><section aria-label="本輪練習進度"><h2>本輪練習進度</h2><p id="progressText" role="status" aria-live="polite">已完成 0 / 6 題 · 首次答對 0 題</p><progress id="progressBar" max="6" value="0" style="width:100%;height:20px" aria-label="本輪完成題數"></progress><small>每題答對後計為完成；首次答對指第一次檢查就正確且未看完整答案。進度會自動保存在目前瀏覽器，重新開啟可接續；開始新一輪才會歸零。</small><p id="saveStatus" role="status" aria-live="polite"></p><button id="restart">重新開始本輪</button></section><section aria-labelledby="exerciseTitle"><p class="tag" id="level"></p><h2 id="exerciseTitle">點選詞塊，組出完整句子</h2><p id="prompt"></p><small>依順序點選詞塊；點選答案中的詞塊可放回。</small><h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div><h3>可用詞塊</h3><div id="bank" lang="ja"></div><div><button id="check" class="primary">檢查答案</button><button id="reset">重新排列</button><button id="hint">給我提示</button><button id="next" hidden>下一題</button></div><p id="feedback" role="status" aria-live="polite"></p><p id="hintText" aria-live="polite"></p></section></main><script>
 const questions=[
 {zh:'我喝咖啡。',parts:['私は','コーヒーを','飲みます。'],note:'「は」標示主題，「を」標示喝的對象。',hints:['飲みます（のみます）：喝。','主題 は ＋ 飲品 を ＋ 飲みます。']},
 {zh:'我每天早上喝咖啡。',parts:['私は','毎朝','コーヒーを','飲みます。'],note:'毎朝（まいあさ）是「每天早上」，通常不加時間助詞「に」。',hints:['毎朝（まいあさ）：每天早上。','主題 ＋ 時間 ＋ 飲品 を ＋ 動詞。']},
@@ -33,16 +33,69 @@ const questions=[
 ];
 let index=0,selected=[],options=[],hintLevel=0,solved=false,completed=0,firstCorrect=0,attempts=0,answerRevealed=false;
 const el=id=>document.getElementById(id);
+const storageKey='japanese-practice-progress-v1';
+const questionSignature=JSON.stringify(questions);
+function saveProgress(){
+ try{
+  localStorage.setItem(storageKey,JSON.stringify({signature:questionSignature,index,selected,options,hintLevel,solved,completed,firstCorrect,attempts,answerRevealed,feedback:el('feedback').textContent}));
+  el('saveStatus').textContent='已自動儲存，可在同一瀏覽器接著練習。';
+ }catch(error){el('saveStatus').textContent='瀏覽器目前無法保存進度，本次仍可練習；關閉後進度可能遺失。'}
+}
+function restoreProgress(){
+ try{
+  const raw=localStorage.getItem(storageKey);
+  if(!raw)return false;
+  const state=JSON.parse(raw);
+  if(state.signature!==questionSignature){el('saveStatus').textContent='題目已更新，將開始新一輪。';return false}
+  const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+  if(!integer(state.index,0,questions.length-1))return false;
+  const count=questions[state.index].parts.length;
+  const ids=items=>Array.isArray(items)&&new Set(items).size===items.length&&items.every(n=>integer(n,0,count-1));
+  if(!ids(state.selected)||!ids(state.options)||state.options.length!==count||
+     !integer(state.hintLevel,0,3)||!integer(state.attempts,0,Number.MAX_SAFE_INTEGER)||
+     typeof state.solved!=='boolean'||typeof state.answerRevealed!=='boolean'||
+     !integer(state.completed,0,questions.length)||!integer(state.firstCorrect,0,state.completed)||
+     state.completed!==state.index+(state.solved?1:0)||
+     (state.solved&&(state.selected.length!==count||!state.selected.every((id,i)=>id===i))))return false;
+  ({index,selected,options,hintLevel,solved,completed,firstCorrect,attempts,answerRevealed}=state);
+  el('feedback').textContent=typeof state.feedback==='string'?state.feedback:'';
+  return true;
+ }catch(error){el('saveStatus').textContent='無法讀取舊進度，這次從第一題開始。';return false}
+}
 function render(){
  el('answer').replaceChildren();el('bank').replaceChildren();
- selected.forEach(id=>{const b=document.createElement('button');b.textContent=questions[index].parts[id];b.disabled=solved;b.onclick=()=>{selected=selected.filter(x=>x!==id);render()};el('answer').append(b)});
+ selected.forEach(id=>{const b=document.createElement('button');b.textContent=questions[index].parts[id];b.disabled=solved;b.onclick=()=>{selected=selected.filter(x=>x!==id);el('feedback').textContent='';render()};el('answer').append(b)});
  options.forEach(id=>{const b=document.createElement('button');b.textContent=questions[index].parts[id];b.disabled=solved||selected.includes(id);b.onclick=()=>{selected.push(id);el('feedback').textContent='';render()};el('bank').append(b)});
  el('check').disabled=solved;el('reset').disabled=solved;
+ el('hint').disabled=hintLevel>=3;
+ const q=questions[index];
+ el('hintText').textContent=hintLevel===0?'':hintLevel<3?q.hints[hintLevel-1]:'完整示範：'+q.parts.join('');
+ el('level').textContent='句子擴寫 · 第 '+(index+1)+' / '+questions.length+' 階';
+ el('prompt').textContent=q.zh;
+ el('next').hidden=!solved;
+ el('next').textContent=index===questions.length-1?'再練一輪':'下一題';
+ updateProgress();saveProgress();
 }
-function updateProgress(){el('progressText').textContent='已完成 '+completed+' / '+questions.length+' 題 · 首次答對 '+firstCorrect+' 題';el('progressBar').value=completed}
-function load(){attempts=0;answerRevealed=false;selected=[];hintLevel=0;solved=false;options=questions[index].parts.map((_,i)=>i);for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}el('level').textContent='句子擴寫 · 第 '+(index+1)+' / '+questions.length+' 階';el('prompt').textContent=questions[index].zh;el('feedback').textContent='';el('hintText').textContent='';el('next').hidden=true;el('hint').disabled=false;render()}
-el('check').onclick=()=>{const q=questions[index];if(selected.length!==q.parts.length){el('feedback').textContent='還有詞塊沒放進句子，先試著全部排完。';return}attempts++;if(selected.every((id,i)=>id===i)){solved=true;completed++;if(attempts===1&&!answerRevealed)firstCorrect++;updateProgress();el('feedback').textContent='答對了！'+q.parts.join('')+'\n'+q.note;el('next').hidden=false;el('next').textContent=index===questions.length-1?'再練一輪':'下一題';render()}else{el('feedback').textContent='再試一次。這裡依示範語序檢查；日文也可能有其他自然的排列。可以點提示看看。'}};
+function updateProgress(){el('progressText').textContent='已完成 '+completed+' / '+questions.length+' 題 · 首次答對 '+firstCorrect+' 題';el('progressBar').max=questions.length;el('progressBar').value=completed}
+function load(){
+ attempts=0;answerRevealed=false;selected=[];hintLevel=0;solved=false;
+ options=questions[index].parts.map((_,i)=>i);
+ for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
+ el('feedback').textContent='';render();
+}
+el('check').onclick=()=>{
+ const q=questions[index];
+ if(selected.length!==q.parts.length){el('feedback').textContent='還有詞塊沒放進句子，先試著全部排完。';saveProgress();return}
+ attempts++;
+ if(selected.every((id,i)=>id===i)){
+  solved=true;completed++;if(attempts===1&&!answerRevealed)firstCorrect++;
+  el('feedback').textContent='答對了！'+q.parts.join('')+'\n'+q.note;
+ }else{el('feedback').textContent='再試一次。這裡依示範語序檢查；日文也可能有其他自然的排列。可以點提示看看。'}
+ render();
+};
 el('reset').onclick=()=>{selected=[];el('feedback').textContent='';render()};
-el('hint').onclick=()=>{const q=questions[index];if(hintLevel>=2)answerRevealed=true;el('hintText').textContent=hintLevel<2?q.hints[hintLevel]:'完整示範：'+q.parts.join('');hintLevel++;el('hint').disabled=hintLevel>=3};
-el('next').onclick=()=>{index=(index+1)%questions.length;if(index===0){completed=0;firstCorrect=0;updateProgress()}load()};load();updateProgress();
+el('hint').onclick=()=>{if(hintLevel>=2)answerRevealed=true;hintLevel++;render()};
+el('next').onclick=()=>{index=(index+1)%questions.length;if(index===0){completed=0;firstCorrect=0}load()};
+el('restart').onclick=()=>{if(!confirm('要清除目前這一輪的進度，從第一題重新開始嗎？'))return;index=0;completed=0;firstCorrect=0;load()};
+if(restoreProgress())render();else load();
 </script></body></html>
