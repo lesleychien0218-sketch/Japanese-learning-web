@@ -22,7 +22,72 @@ small{font-size:15px}h2{font-size:24px;line-height:1.4}h3{font-size:19px}
 progress{accent-color:var(--blue);border:0;border-radius:0;overflow:hidden;background:var(--pale)}
 progress::-webkit-progress-bar{background:var(--pale)}progress::-webkit-progress-value{background:var(--blue)}progress::-moz-progress-bar{background:var(--blue)}
 @media(max-width:540px){main{margin:0 auto;padding:18px}header{padding:24px 0 125px;min-height:0}header::before{width:135px;height:115px;right:0;top:auto;bottom:0}header::after{width:65px;height:65px;right:125px;bottom:8px}section{padding:20px}button{margin:4px;padding:10px 12px}}
-</style></head><body><main><header><p class="tag">通勤時間 · 隨手練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><section aria-label="本輪練習進度"><h2>本輪練習進度</h2><p id="progressText" role="status" aria-live="polite">已完成 0 / 6 題 · 首次答對 0 題</p><progress id="progressBar" max="6" value="0" style="width:100%;height:20px" aria-label="本輪完成題數"></progress><small>每題答對後計為完成；首次答對指第一次檢查就正確且未看完整答案。進度會自動保存在目前瀏覽器，重新開啟可接續；開始新一輪才會歸零。</small><p id="saveStatus" role="status" aria-live="polite"></p><button id="restart">重新開始本輪</button></section><section aria-labelledby="exerciseTitle"><p class="tag" id="level"></p><h2 id="exerciseTitle">點選詞塊，組出完整句子</h2><p id="prompt"></p><small>依順序點選詞塊；部分助詞需獨立選出。點選答案中的詞塊可放回。</small><h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div><h3>可用詞塊</h3><div id="bank" lang="ja"></div><div><button id="check" class="primary">檢查答案</button><button id="reset">重新排列</button><button id="hint">給我提示</button><button id="next" hidden>下一題</button></div><p id="feedback" role="status" aria-live="polite"></p><p id="hintText" aria-live="polite"></p></section></main><script>
+[hidden]{display:none!important}
+.storage{font-size:.875rem;margin:1rem 0 0}
+.unitGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.unitCard,.explanation{padding:16px;border:1px solid #b9dbf5;border-radius:4px 18px 4px 4px;background:var(--pale)}
+.unitCard h3,.explanation h3{margin-top:0}
+.badge{display:inline-block;font-size:.875rem;padding:2px 9px;border-radius:20px;background:white;border:1px solid currentColor}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button,.explanation button{margin:3px}
+.sentence{font-size:1.25rem;font-weight:750;overflow-wrap:anywhere}
+#progressBar{display:block;width:100%;height:14px}
+#answer,#bank{display:flex;flex-wrap:wrap;align-items:flex-start}
+#answer button,#bank button{min-width:44px}
+#bank button:disabled{opacity:.42}
+#words,#grammarReview{margin:0 0 1.25rem}
+dt{font-weight:700;margin-top:.75rem}
+dd{margin:0;color:var(--ink)}
+h4{margin:1rem 0 .25rem}
+dialog{max-width:min(440px,calc(100% - 30px));color:var(--ink);border:2px solid var(--blue);border-radius:14px;padding:20px}
+dialog::backdrop{background:#123d7090}
+@media(max-width:540px){.unitGrid{grid-template-columns:1fr}header{padding-bottom:50px}header::before{right:-50px;bottom:-60px}header::after{display:none}}
+</style></head><body><main><header><p class="tag">通勤時間 · 隨手練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><p id="saveStatus" class="storage" role="status"></p>
+<section id="home" aria-labelledby="homeTitle">
+  <h2 id="homeTitle" tabindex="-1">今天想練哪個單元？</h2>
+  <div id="unitList" class="unitGrid"></div>
+</section>
+<div id="practice" hidden>
+  <section aria-labelledby="practiceTitle">
+    <div class="actions"><button id="homeFromPractice">回單元選單</button><button id="restart">重新開始本輪</button></div>
+    <p class="tag" id="level"></p>
+    <h2 id="practiceTitle" tabindex="-1"></h2>
+    <p id="progressText"></p>
+    <progress id="progressBar" aria-label="本輪完成題數"></progress>
+    <h3 id="prompt"></h3>
+    <small>依序點選詞塊。點選答案中的詞塊可放回；請依題目的提示語序排列。</small>
+    <h3>你的句子</h3><div id="answer" class="answer" lang="ja" aria-label="你的答案"></div>
+    <h3>可用詞塊</h3><div id="bank" lang="ja"></div>
+    <div class="actions"><button id="check" class="primary">檢查答案</button><button id="reset">清空排列</button><button id="hint">給我提示</button></div>
+    <p id="feedback" role="status"></p><p id="hintText" aria-live="polite"></p>
+    <div id="explanation" class="explanation" hidden>
+      <h3 id="correctTitle" tabindex="-1">答對了！</h3>
+      <p id="correctJa" class="sentence" lang="ja"></p><p id="correctZh"></p><p id="quickGrammar"></p>
+      <button id="grammarToggle" aria-expanded="false" aria-controls="grammarDetail">看文法規則與例句</button>
+      <div id="grammarDetail" hidden>
+        <p><strong>為什麼正確：</strong><span id="why"></span></p>
+        <h4>接續規則</h4><ul id="rules"></ul>
+        <h4>換個情境</h4><p id="example" lang="ja"></p><p id="exampleZh"></p>
+      </div>
+      <button id="next" class="primary">下一題</button>
+    </div>
+  </section>
+</div>
+<section id="summary" aria-labelledby="summaryTitle" hidden>
+  <p class="tag">學習統整</p><h2 id="summaryTitle" tabindex="-1"></h2>
+  <p id="summaryScore" class="sentence"></p>
+  <p>「首次答對」指第一次提交完整排列就正確，且沒有看過完整答案。只看單字或句型提示，不影響這項計分。</p>
+  <h3>重點單字</h3><dl id="words"></dl>
+  <h3>文法重點</h3><dl id="grammarReview"></dl>
+  <div class="actions"><button id="retry" class="primary">再練一次</button><button id="homeFromSummary">回單元選單</button></div>
+</section>
+<dialog id="confirmReset" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2><p>只會清除這個單元的本輪紀錄，另一個單元的進度不會變。</p>
+    <div class="actions"><button value="cancel" autofocus>取消</button><button value="reset" class="primary">確認重練</button></div>
+  </form>
+</dialog>
+</main><script>
 const questions=[
 {zh:'我喝咖啡。',parts:['私は','コーヒーを','飲みます。'],note:'暖身題：「は」標示主題，「を」標示喝的對象。',hints:['飲みます（のみます）：喝。','主題 は ＋ 飲品 を ＋ 飲みます。']},
 {zh:'我晚上不喝咖啡。（先放「私は」，再放時間）',parts:['私','は','夜','コーヒー','を','飲みません。'],note:'夜（よる）：晚上。「飲みません」是「飲みます」的禮貌否定形。留意喝的對象後面接「を」。',hints:['飲みません（のみません）：不喝。','私 は ＋ 時間 ＋ 飲品 を ＋ 否定動詞。']},
@@ -31,71 +96,313 @@ const questions=[
 {zh:'今晚我打算在家讀書。',parts:['今晩は','家','で','勉強する','つもりです。'],note:'今晩（こんばん）：今晚。「つもりです」前接動詞辭書形，所以用「勉強する」，不用「勉強します」。',hints:['つもりです：打算；勉強する：讀書（辭書形）。','時間 ＋ 場所 で ＋ 動詞辭書形 ＋ つもりです。']},
 {zh:'因為明天有考試，所以今晚我打算在家邊喝咖啡邊讀書。',parts:['明日は','試験が','あるので、','今晩は','家で','コーヒーを','飲みながら','勉強する','つもりです。'],note:'綜合挑戰：試験（しけん）是考試。「飲みながら」表示一邊喝；「勉強するつもりです」表示打算讀書。ながら前接動詞ます形去掉ます的形式。',hints:['飲みながら（のみながら）：邊喝；つもりです：打算。','原因 ので、＋ 時間 ＋ 地點 で ＋ 飲品 を ＋ 飲みながら ＋ 勉強するつもりです。']}
 ];
-let index=0,selected=[],options=[],hintLevel=0,solved=false,completed=0,firstCorrect=0,attempts=0,answerRevealed=false;
-const el=id=>document.getElementById(id);
-const storageKey='japanese-practice-progress-v1';
-const questionSignature=JSON.stringify(questions);
-function saveProgress(){
- try{
-  localStorage.setItem(storageKey,JSON.stringify({signature:questionSignature,index,selected,options,hintLevel,solved,completed,firstCorrect,attempts,answerRevealed,feedback:el('feedback').textContent}));
-  el('saveStatus').textContent='已自動儲存，可在同一瀏覽器接著練習。';
- }catch(error){el('saveStatus').textContent='瀏覽器目前無法保存進度，本次仍可練習；關閉後進度可能遺失。'}
-}
-function restoreProgress(){
- try{
-  const raw=localStorage.getItem(storageKey);
-  if(!raw)return false;
-  const state=JSON.parse(raw);
-  if(state.signature!==questionSignature){el('saveStatus').textContent='題目已更新，將開始新一輪。';return false}
-  const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
-  if(!integer(state.index,0,questions.length-1))return false;
-  const count=questions[state.index].parts.length;
-  const ids=items=>Array.isArray(items)&&new Set(items).size===items.length&&items.every(n=>integer(n,0,count-1));
-  if(!ids(state.selected)||!ids(state.options)||state.options.length!==count||
-     !integer(state.hintLevel,0,3)||!integer(state.attempts,0,Number.MAX_SAFE_INTEGER)||
-     typeof state.solved!=='boolean'||typeof state.answerRevealed!=='boolean'||
-     !integer(state.completed,0,questions.length)||!integer(state.firstCorrect,0,state.completed)||
-     state.completed!==state.index+(state.solved?1:0)||
-     (state.solved&&(state.selected.length!==count||!state.selected.every((id,i)=>id===i))))return false;
-  ({index,selected,options,hintLevel,solved,completed,firstCorrect,attempts,answerRevealed}=state);
-  el('feedback').textContent=typeof state.feedback==='string'?state.feedback:'';
-  return true;
- }catch(error){el('saveStatus').textContent='無法讀取舊進度，這次從第一題開始。';return false}
-}
-function render(){
- el('answer').replaceChildren();el('bank').replaceChildren();
- selected.forEach(id=>{const b=document.createElement('button');b.textContent=questions[index].parts[id];b.disabled=solved;b.onclick=()=>{selected=selected.filter(x=>x!==id);el('feedback').textContent='';render()};el('answer').append(b)});
- options.forEach(id=>{const b=document.createElement('button');b.textContent=questions[index].parts[id];b.disabled=solved||selected.includes(id);b.onclick=()=>{selected.push(id);el('feedback').textContent='';render()};el('bank').append(b)});
- el('check').disabled=solved;el('reset').disabled=solved;
- el('hint').disabled=hintLevel>=3;
- const q=questions[index];
- el('hintText').textContent=hintLevel===0?'':hintLevel<3?q.hints[hintLevel-1]:'完整示範：'+q.parts.join('');
- el('level').textContent='暖身到小挑戰 · 第 '+(index+1)+' / '+questions.length+' 階';
- el('prompt').textContent=q.zh;
- el('next').hidden=!solved;
- el('next').textContent=index===questions.length-1?'再練一輪':'下一題';
- updateProgress();saveProgress();
-}
-function updateProgress(){el('progressText').textContent='已完成 '+completed+' / '+questions.length+' 題 · 首次答對 '+firstCorrect+' 題';el('progressBar').max=questions.length;el('progressBar').value=completed}
-function load(){
- attempts=0;answerRevealed=false;selected=[];hintLevel=0;solved=false;
- options=questions[index].parts.map((_,i)=>i);
- for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
- el('feedback').textContent='';render();
-}
-el('check').onclick=()=>{
- const q=questions[index];
- if(selected.length!==q.parts.length){el('feedback').textContent='還有詞塊沒放進句子，先試著全部排完。';saveProgress();return}
- attempts++;
- if(selected.every((id,i)=>id===i)){
-  solved=true;completed++;if(attempts===1&&!answerRevealed)firstCorrect++;
-  el('feedback').textContent='答對了！'+q.parts.join('')+'\n'+q.note;
- }else{el('feedback').textContent='再試一次。這裡依示範語序檢查；日文也可能有其他自然的排列。可以點提示看看。'}
- render();
+// Keep these IDs stable. Saved progress is reset only for structurally incompatible rounds.
+const grammar = {
+  topic:['主題 は','用「は」標出句子要談的人或事。作助詞時讀作「わ」。'],
+  object:['對象 を','用「を」標示動作直接作用的對象。'],
+  place:['動作場所 で','在動作發生的地點後加「で」。'],
+  negative:['禮貌否定 〜ません','把「〜ます」換成「〜ません」，表示不做某事。'],
+  past:['禮貌過去 〜ました','把「〜ます」換成「〜ました」，表示已經做過。'],
+  subject:['主語 が','「が」可指出正在發生變化或存在的是什麼。'],
+  reason:['原因 〜ので','把原因放在「ので」前，再說結果。'],
+  intention:['打算 〜つもりです','動詞辭書形＋つもりです，表示已有打算。'],
+  while:['同時 〜ながら','動詞ます形去掉「ます」＋ながら，表示一邊做一邊做另一件事。'],
+  request:['請給我 〜をください','物品＋を＋ください，是向對方禮貌索取物品的說法。'],
+  order:['點餐 〜お願いします','點餐時可用「品項＋を＋數量＋お願いします」。'],
+  exists:['詢問有沒有 〜はありますか','物品＋は＋ありますか，詢問是否有這樣東西。'],
+  choice:['選擇 〜にします','選定的品項＋にします，表示「我選這個」。'],
+  before:['順序 〜の前に','名詞＋の前に，表示在那件事之前。'],
+  teRequest:['請做 〜てください','動詞て形＋ください，禮貌地請對方做某事。']
 };
-el('reset').onclick=()=>{selected=[];el('feedback').textContent='';render()};
-el('hint').onclick=()=>{if(hintLevel>=2)answerRevealed=true;hintLevel++;render()};
-el('next').onclick=()=>{index=(index+1)%questions.length;if(index===0){completed=0;firstCorrect=0}load()};
-el('restart').onclick=()=>{if(!confirm('要清除目前這一輪的進度，從第一題重新開始嗎？'))return;index=0;completed=0;firstCorrect=0;load()};
-if(restoreProgress())render();else load();
+const dailyNotes = ['用「は」說主題，用「を」標示喝的對象。','把「飲みます」換成「飲みません」，就變成禮貌的否定。','「で」指出讀書的地點，「〜ました」表示已經做過。','把原因放在「ので」前，後面再說結果。','動詞辭書形加上「つもりです」，表示打算。','用「ながら」連接同時做的兩件事。'];
+const dailyDetails = [
+  ['coffee','我喝咖啡。',['topic','object'],'「私は」引出主題，「コーヒーを」指出喝的東西。','私はお茶を飲みます。','我喝茶。'],
+  ['night','我晚上不喝咖啡。',['negative','object'],'句尾的「飲みません」表示不喝，喝的對象仍用「を」。','私は夜お茶を飲みません。','我晚上不喝茶。'],
+  ['library','我昨天在圖書館讀書了。',['place','past'],'「図書館で」說明讀書的地點；「勉強しました」說明已做過。','私は昨日家で勉強しました。','我昨天在家讀書了。'],
+  ['rain','因為今天正在下雨，所以我在家讀書。',['subject','reason','place'],'「雨が降っているので」先交代正在下雨的原因，再說要在哪裡做什麼。','雨が降っているので、家で本を読みます。','因為正在下雨，所以我在家看書。'],
+  ['tonight','今晚我打算在家讀書。',['intention','place'],'「勉強する」接「つもりです」，表示今晚的計畫。','今晩は家で本を読むつもりです。','今晚我打算在家看書。'],
+  ['exam','因為明天有考試，所以今晚我打算在家邊喝咖啡邊讀書。',['reason','while','intention','place','object','subject'],'「あるので」先說原因；「飲みながら」說明讀書時同時在喝咖啡；「つもりです」收在句尾表計畫。','試験があるので、お茶を飲みながら勉強するつもりです。','因為有考試，我打算一邊喝茶一邊讀書。']
+];
+function restaurant(id, zh, parts, hints, types, note, why, example, exampleZh, prompt=zh) {
+  return {id,zh,parts,hints,types,note,why,example,exampleZh,prompt};
+}
+const restaurantQuestions = [
+  restaurant('water','請給我水。',['お水','を','ください。'],['お水（おみず）：水。','物品 ＋ を ＋ ください。'],['request','object'],
+    '「〜をください」是禮貌地向對方要東西。','「お水を」指出要的物品，「ください」向店員提出請求。','メニューをください。','請給我菜單。'),
+  restaurant('menu','請給我兩份菜單。',['メニュー','を','二つ','お願いします。'],['二つ（ふたつ）：兩個／兩份。','品項 ＋ を ＋ 數量 ＋ お願いします。'],['order','object'],
+    '點餐或索取物品時，可以在品項後補上數量。','「メニューを」先說要什麼，「二つ」交代數量，最後用「お願いします」提出請求。','アイスコーヒーを二つお願いします。','請給我兩杯冰咖啡。'),
+  restaurant('tea','有紅茶嗎？',['紅茶','は','あります','か。'],['紅茶（こうちゃ）：紅茶。','想問的物品 ＋ は ＋ あります ＋ か。'],['exists','topic'],
+    '「〜はありますか」用來向店員確認有沒有某樣東西。','「紅茶は」把紅茶作為詢問主題，「か」把句子變成問句。','コーヒーはありますか。','有咖啡嗎？'),
+  restaurant('curry','那我選咖哩飯。',['では、','カレーライス','に','します。'],['では：那麼。','では、＋ 選定的品項 ＋ にします。'],['choice'],
+    '「〜にします」表示自己選哪一項。','「カレーライスに」指出選擇；「します」和前面的「に」合成選擇的說法。','では、紅茶にします。','那我選紅茶。'),
+  restaurant('coffee-order','請給我一杯冰咖啡。',['アイスコーヒー','を','一つ','お願いします。'],['一つ（ひとつ）：一個／一份。','品項 ＋ を ＋ 數量 ＋ お願いします。'],['order','object'],
+    '用「一つ」說明要一份，再用「お願いします」禮貌下單。','「アイスコーヒーを」交代品項，「一つ」修飾點的數量。','紅茶を一つお願いします。','請給我一杯紅茶。'),
+  restaurant('timing','請在用餐前把水拿過來。',['食事','の前に、','お水','を','持ってきて','ください。'],['持ってきて（もってきて）：拿過來，是「持ってくる」的て形。','名詞 ＋ の前に、＋ 物品 を ＋ 動詞て形 ＋ ください。'],['before','teRequest','object'],
+    '「〜の前に」說時間先後，「〜てください」請對方做一個動作。','「食事の前に」先交代時間，「持ってきてください」才是請店員做的事。','食事の前に、メニューを持ってきてください。','請在用餐前把菜單拿過來。','請在用餐前把水拿過來。')
+];
+const units = [
+  {id:'daily', title:'日常生活', blurb:'從喝咖啡到安排讀書，練習談時間、地點和計畫。',
+   questions:questions.map((q,i)=>{
+     const [id,zh,types,why,example,exampleZh]=dailyDetails[i];
+     return {...q,id,zh,prompt:q.zh,note:dailyNotes[i],types,why,example,exampleZh};
+   }),
+   words:[['飲む','のむ','喝'],['夜','よる','晚上'],['昨日','きのう','昨天'],['図書館','としょかん','圖書館'],['勉強する','べんきょうする','讀書、學習'],['雨が降る','あめがふる','下雨'],['今晩','こんばん','今晚'],['試験','しけん','考試']]},
+  {id:'restaurant', title:'餐廳點餐', blurb:'從請店員拿水，到詢問品項、決定和下單。',
+   questions:restaurantQuestions,
+   words:[['お水','おみず','水'],['メニュー','メニュー','菜單'],['二つ','ふたつ','兩個／兩份'],['紅茶','こうちゃ','紅茶'],['カレーライス','カレーライス','咖哩飯'],['アイスコーヒー','アイスコーヒー','冰咖啡'],['一つ','ひとつ','一個／一份'],['食事','しょくじ','用餐、餐點'],['持ってくる','もってくる','拿過來']]}
+];
+
+const storageKey = 'japanese-practice-units-v2';
+const oldKey = 'japanese-practice-progress-v1';
+const el = id => document.getElementById(id);
+const integer = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
+const idList = (xs,count) => Array.isArray(xs) && new Set(xs).size===xs.length && xs.every(x=>integer(x,0,count-1));
+const signature = q => JSON.stringify(q.parts);
+const scoreTypes = q => [...q.types];
+let data = {version:2, units:{}};
+let current = null, showingGrammar = false, feedback = '', resetTarget = null;
+let storageMessage = '', restoreMessage = '';
+function shuffled(n){
+  const a=Array.from({length:n},(_,i)=>i);
+  for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  if(n>1 && a.every((x,i)=>x===i)) a.push(a.shift());
+  return a;
+}
+function blankQuestion(q){
+  return {id:q.id,answerSignature:signature(q),grammarTypes:scoreTypes(q),selected:[],options:shuffled(q.parts.length),
+    attempts:0,incompleteChecks:0,firstCorrect:false,hintLevel:0,answerRevealed:false,completed:false};
+}
+function blankRound(unit){return {index:0,legacyFirstCorrect:0,records:unit.questions.map(blankQuestion)}}
+function total(round){return round?.records.filter(r=>r.completed).length??0}
+function firsts(round){return round ? round.legacyFirstCorrect + round.records.filter(r=>r.firstCorrect===true).length : 0}
+function readRound(round,unit){
+  if(!round || !Array.isArray(round.records) || round.records.length!==unit.questions.length ||
+     !integer(round.index,0,unit.questions.length-1) || !integer(round.legacyFirstCorrect,0,unit.questions.length)) return null;
+  const records=[];
+  for(const [i,q] of unit.questions.entries()){
+    const r=round.records[i], n=q.parts.length;
+    if(!r || r.id!==q.id || r.answerSignature!==signature(q) || !idList(r.selected,n) || !idList(r.options,n) ||
+       r.options.length!==n || typeof r.completed!=='boolean' || (i<round.index&&!r.completed) ||
+       (i>round.index&&r.completed) || (r.completed&&(r.selected.length!==n||!r.selected.every((x,j)=>x===j)))) return null;
+    const historical=r.completed&&r.attempts===null&&r.firstCorrect===null&&r.hintLevel===null&&r.answerRevealed===null;
+    if(!historical&&(!integer(r.attempts,0,Number.MAX_SAFE_INTEGER)||(typeof r.firstCorrect!=='boolean'&&!(r.completed&&r.firstCorrect===null))||
+       !integer(r.hintLevel,0,3)||r.answerRevealed!==(r.hintLevel===3)||(r.completed&&r.attempts===0)||
+       (r.firstCorrect===true&&(!r.completed||r.attempts!==1)))) return null;
+    if(r.incompleteChecks!==null&&!integer(r.incompleteChecks,0,Number.MAX_SAFE_INTEGER)) return null;
+    records.push({id:r.id,answerSignature:r.answerSignature,grammarTypes:scoreTypes(q),selected:r.selected,options:r.options,
+      attempts:r.attempts,incompleteChecks:r.incompleteChecks,firstCorrect:r.firstCorrect,hintLevel:r.hintLevel,
+      answerRevealed:r.answerRevealed,completed:r.completed});
+  }
+  if(round.legacyFirstCorrect>records.filter(r=>r.firstCorrect===null).length) return null;
+  return {index:round.index,legacyFirstCorrect:round.legacyFirstCorrect,records};
+}
+function migrateLegacy(raw){
+  const u=units[0], s=JSON.parse(raw), old=JSON.parse(s.signature), count=u.questions.length;
+  if(!Array.isArray(old)||old.length!==count||!u.questions.every((q,i)=>JSON.stringify(old[i]?.parts)===signature(q))||
+     !integer(s.index,0,count-1)||typeof s.solved!=='boolean'||s.completed!==s.index+Number(s.solved)||
+     !integer(s.firstCorrect,0,s.completed)||!integer(s.hintLevel,0,3)||!integer(s.attempts,0,Number.MAX_SAFE_INTEGER)||
+     typeof s.answerRevealed!=='boolean') return null;
+  const n=u.questions[s.index].parts.length;
+  if(!idList(s.selected,n)||!idList(s.options,n)||s.options.length!==n||
+    (s.solved&&(s.attempts===0||s.selected.length!==n||!s.selected.every((id,i)=>id===i)))) return null;
+  const round=blankRound(u);
+  round.index=s.index;
+  for(let i=0;i<s.index;i++){
+    const r=round.records[i];
+    Object.assign(r,{selected:r.options.map((_,j)=>j),completed:true,firstCorrect:null,attempts:null,incompleteChecks:null,hintLevel:null,answerRevealed:null});
+  }
+  // The old version could show hints even after success, so derive the active result
+  // from the existing score if a post-success reveal makes the attempt ambiguous.
+  const scoreCouldBeCurrent=s.solved&&s.attempts===1;
+  const activeEarned=!scoreCouldBeCurrent||s.firstCorrect===0?false:
+    !s.answerRevealed||s.firstCorrect>s.index?true:null;
+  round.legacyFirstCorrect=s.firstCorrect-Number(activeEarned);
+  let r=round.records[s.index];
+  Object.assign(r,{selected:s.selected,options:s.options,attempts:s.attempts,incompleteChecks:null,
+    hintLevel:s.hintLevel,answerRevealed:s.hintLevel===3,completed:s.solved,firstCorrect:activeEarned});
+  return readRound(round,u);
+}
+function save(){
+  try {localStorage.setItem(storageKey,JSON.stringify(data));storageMessage='進度只保存在目前的瀏覽器，不會跨裝置同步。'}
+  catch {storageMessage='目前無法儲存進度；關閉網頁後，本次紀錄可能遺失。'}
+  el('saveStatus').textContent=[restoreMessage,storageMessage].filter(Boolean).join(' ');
+}
+function restore(){
+  try {
+    const raw=localStorage.getItem(storageKey);
+    if(raw!==null){
+      const saved=JSON.parse(raw);
+      if(saved.version!==2||!saved.units||typeof saved.units!=='object')throw new Error('Invalid storage format');
+      for(const u of units){
+        if(!Object.hasOwn(saved.units,u.id))continue;
+        const r=readRound(saved.units[u.id],u);
+        if(r)data.units[u.id]=r;
+        else restoreMessage+='「'+u.title+'」的舊紀錄與目前題目不相容，請開始新一輪。';
+      }
+      return;
+    }
+    const legacy=localStorage.getItem(oldKey);
+    if(legacy){
+      const r=migrateLegacy(legacy);
+      if(r){data.units.daily=r;restoreMessage='已保留舊版的日常生活進度。'}
+      else restoreMessage='未能接續舊版紀錄；這次可從單元選單開始。';
+    }
+  } catch {restoreMessage='目前無法讀取舊的練習紀錄。'}
+}
+const append=(target,tag,value,className='')=>{
+  const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;target.append(node);return node;
+};
+function button(target,label,fn,primary=false){
+  const b=append(target,'button',label,primary?'primary':'');b.type='button';b.onclick=fn;return b;
+}
+function show(which, focusId){
+  for(const id of ['home','practice','summary'])el(id).hidden=id!==which;
+  if(focusId){el(focusId).focus({preventScroll:true});window.scrollTo(0,which==='home'?0:el(which).getBoundingClientRect().top+window.scrollY-12)}
+}
+function showHome(focus=true){
+  const list=el('unitList');list.replaceChildren();
+  for(const u of units){
+    const round=data.units[u.id], completed=total(round), done=completed===u.questions.length;
+    const card=append(list,'article','','unitCard');
+    const heading=append(card,'h3',u.title);heading.id='heading-'+u.id;
+    card.setAttribute('aria-labelledby',heading.id);
+    append(card,'p',u.blurb);
+    append(card,'span',!round?'尚未開始':done?'已完成':'練習中','badge');
+    append(card,'p',completed+' / '+u.questions.length+' 題完成');
+    const actions=append(card,'div','','actions');
+    button(actions,done?'查看學習統整':round?'繼續練習':'開始練習',()=>done?showSummary(u):start(u),true);
+    if(round)button(actions,done?'再練一次':'重新開始',()=>askReset(u));
+  }
+  show('home',focus?'homeTitle':null);
+}
+function start(u){
+  current=u;
+  if(!data.units[u.id])data.units[u.id]=blankRound(u);
+  let round=data.units[u.id];
+  if(total(round)===u.questions.length)return showSummary(u);
+  showingGrammar=false;feedback='';
+  renderPractice();
+  show('practice','practiceTitle');
+  save();
+}
+function practiceItem(){
+  const round=data.units[current.id], q=current.questions[round.index], r=round.records[round.index];
+  return {round,q,r};
+}
+function renderPractice(){
+  const {round,q,r}=practiceItem();
+  const done=r.completed;
+  el('practiceTitle').textContent=current.title+'：點選詞塊，組出完整句子';
+  el('level').textContent='第 '+(round.index+1)+' / '+current.questions.length+' 題';
+  el('progressText').textContent='已完成 '+total(round)+' / '+current.questions.length+' 題 · 首次答對 '+firsts(round)+' 題';
+  el('progressBar').max=current.questions.length;
+  el('progressBar').value=total(round);
+  el('prompt').textContent=q.prompt;
+  const answer=el('answer'), bank=el('bank');
+  answer.replaceChildren();bank.replaceChildren();
+  for(const id of r.selected){
+    const b=button(answer,q.parts[id],()=>{
+      r.selected=r.selected.filter(x=>x!==id);feedback='';renderPractice();save();
+      bank.querySelector('[data-tile="'+id+'"]').focus();
+    });b.dataset.tile=id;b.disabled=done;b.setAttribute('aria-label','移除 '+q.parts[id]);
+  }
+  for(const id of r.options){
+    const b=button(bank,q.parts[id],()=>{
+      r.selected.push(id);feedback='';renderPractice();save();
+      (bank.querySelector('button:not(:disabled)')??el('check')).focus({preventScroll:true});
+    });b.dataset.tile=id;b.disabled=done||r.selected.includes(id);
+  }
+  el('check').disabled=done;el('reset').disabled=done;el('hint').disabled=done||r.hintLevel>=3;
+  el('feedback').textContent=feedback;
+  el('hintText').textContent=!r.hintLevel?'':r.hintLevel<3?q.hints[r.hintLevel-1]:'完整示範：'+q.parts.join('');
+  el('explanation').hidden=!done;
+  if(!done)return;
+  el('correctJa').textContent=q.parts.join('');
+  el('correctZh').textContent=q.zh;
+  el('quickGrammar').textContent=q.note;
+  el('why').textContent=q.why;
+  el('rules').replaceChildren();
+  for(const id of q.types)append(el('rules'),'li',grammar[id].join('：'));
+  el('example').textContent=q.example;el('exampleZh').textContent=q.exampleZh;
+  renderGrammar();
+  el('next').textContent=round.index===current.questions.length-1?'看學習統整':'下一題';
+}
+function renderGrammar(){
+  el('grammarDetail').hidden=!showingGrammar;
+  el('grammarToggle').setAttribute('aria-expanded',String(showingGrammar));
+  el('grammarToggle').textContent=showingGrammar?'收起文法規則與例句':'看文法規則與例句';
+}
+function showSummary(u){
+  current=u;
+  const round=data.units[u.id];
+  if(total(round)!==u.questions.length)return start(u);
+  el('summaryTitle').textContent=u.title+'：本輪完成';
+  el('summaryScore').textContent='已完成 '+total(round)+' / '+u.questions.length+' 題 · 首次答對 '+firsts(round)+' 題';
+  const words=el('words'), review=el('grammarReview');
+  words.replaceChildren();review.replaceChildren();
+  for(const [word,reading,meaning] of u.words){
+    append(words,'dt',word+'（'+reading+'）').lang='ja';
+    append(words,'dd',meaning);
+  }
+  for(const type of new Set(u.questions.flatMap(q=>q.types))){
+    append(review,'dt',grammar[type][0]);append(review,'dd',grammar[type][1]);
+  }
+  show('summary','summaryTitle');
+}
+function askReset(u){
+  resetTarget=u;
+  const dialog=el('confirmReset');dialog.returnValue='';
+  el('confirmTitle').textContent='要重新練習「'+u.title+'」嗎？';
+  dialog.showModal();
+}
+el('confirmReset').querySelector('form').onsubmit=event=>{
+  event.preventDefault();
+  const u=resetTarget;resetTarget=null;
+  const value=event.submitter?.value;
+  el('confirmReset').close();
+  if(!u||value!=='reset')return;
+  data.units[u.id]=blankRound(u);
+  start(u);
+};
+el('confirmReset').oncancel=()=>{resetTarget=null};
+el('homeFromPractice').onclick=()=>showHome();
+el('homeFromSummary').onclick=()=>showHome();
+el('restart').onclick=()=>askReset(current);
+el('retry').onclick=()=>askReset(current);
+el('grammarToggle').onclick=()=>{showingGrammar=!showingGrammar;renderGrammar()};
+el('check').onclick=()=>{
+  const {q,r}=practiceItem();
+  if(r.completed)return;
+  if(r.selected.length!==q.parts.length){
+    r.incompleteChecks=(r.incompleteChecks??0)+1;feedback='還有詞塊沒放進句子，先試著全部排完。';
+  } else {
+    r.attempts++;
+    if(r.selected.every((id,i)=>q.parts[id]===q.parts[i])){
+      // Canonical IDs are needed for stable restore even if identical tiles trade places.
+      r.selected=q.parts.map((_,i)=>i);
+      r.completed=true;r.firstCorrect=r.attempts===1&&!r.answerRevealed;feedback='';
+    } else feedback='再試一次。這裡依示範語序檢查，你也可以看看提示。';
+  }
+  renderPractice();save();
+  if(r.completed)el('correctTitle').focus();
+};
+el('reset').onclick=()=>{
+  const {r}=practiceItem();
+  if(r.completed)return;
+  r.selected=[];feedback='';renderPractice();save();
+};
+el('hint').onclick=()=>{
+  const {r}=practiceItem();
+  if(r.completed||r.hintLevel>=3)return;
+  r.hintLevel++;r.answerRevealed=r.hintLevel===3;renderPractice();save();
+};
+el('next').onclick=()=>{
+  const {round,r}=practiceItem();
+  if(!r.completed)return;
+  if(round.index===current.questions.length-1)return showSummary(current);
+  round.index++;feedback='';showingGrammar=false;renderPractice();save();
+  show('practice','practiceTitle');
+};
+restore();showHome(false);save();
+
 </script></body></html>
