@@ -42,10 +42,32 @@ h4{margin:1rem 0 .25rem}
 dialog{max-width:min(440px,calc(100% - 30px));color:var(--ink);border:2px solid var(--blue);border-radius:14px;padding:20px}
 dialog::backdrop{background:#123d7090}
 @media(max-width:540px){.unitGrid{grid-template-columns:1fr}header{padding-bottom:50px}header::before{right:-50px;bottom:-60px}header::after{display:none}}
+/* Analysis keeps the existing blue-and-white visual language. */
+.analysisEntry{margin-top:18px;padding:18px;border:1px solid var(--blue);background:var(--pale);border-radius:4px 18px 4px 4px}
+.analysisEntry h3{margin:0}
+.statGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.stat{min-width:0;border:1px solid #b9dbf5;background:var(--pale);padding:12px;border-radius:8px;text-align:center;overflow-wrap:anywhere}
+.stat strong{display:block;font-size:1.7rem;line-height:1.25;color:var(--deep)}
+.reviewList{display:grid;gap:12px;margin:12px 0}
+.reviewCard{padding:16px;border:1px solid #b9dbf5;border-radius:4px 18px 4px 4px;background:white;overflow-wrap:anywhere}
+.reviewCard h4{margin:0}
+.reviewCard p{margin:8px 0}.reviewCard details{margin:10px 0}.reviewCard summary{cursor:pointer;color:var(--deep);font-weight:700;min-height:44px;align-content:center}
+.reviewCard .badge{margin:2px}
+.grammarStat{padding:10px 0;border-bottom:1px solid #b9dbf5}
+.grammarStat progress{width:100%;height:8px;display:block}
+.grammarStat p{margin:4px 0}
+.unitFilters button[aria-pressed="true"]{background:var(--deep);color:white}
+.muted{color:#426187;font-size:.9rem}
+@media(max-width:400px){.statGrid{gap:6px}.stat{padding:8px 3px;font-size:.82rem}.stat strong{font-size:1.35rem}.reviewCard{padding:12px}}
 </style></head><body><main><header><p class="tag">通勤時間 · 隨手練習</p><h1>日文組句練習室</h1><p>從零碎單字，走向完整的一句話。</p></header><p id="saveStatus" class="storage" role="status"></p>
 <section id="home" aria-labelledby="homeTitle">
   <h2 id="homeTitle" tabindex="-1">今天想練哪個單元？</h2>
   <div id="unitList" class="unitGrid"></div>
+  <div class="analysisEntry">
+    <p class="tag">下一步 · 學習分析</p>
+    <h3>找出需要再練的句型</h3><p id="homeAnalysisText"></p>
+    <button id="openAnalysis" class="primary">查看錯題與加強練習</button>
+  </div>
 </section>
 <div id="practice" hidden>
   <section aria-labelledby="practiceTitle">
@@ -77,13 +99,26 @@ dialog::backdrop{background:#123d7090}
   <p class="tag">學習統整</p><h2 id="summaryTitle" tabindex="-1"></h2>
   <p id="summaryScore" class="sentence"></p>
   <p>「首次答對」指第一次提交完整排列就正確，且沒有看過完整答案。只看單字或句型提示，不影響這項計分。</p>
-  <h3>重點單字</h3><dl id="words"></dl>
+  <div id="summaryWords"><h3>重點單字</h3><dl id="words"></dl></div>
   <h3>文法重點</h3><dl id="grammarReview"></dl>
-  <div class="actions"><button id="retry" class="primary">再練一次</button><button id="homeFromSummary">回單元選單</button></div>
+  <div class="actions"><button id="retry" class="primary">再練一次</button><button id="analysisFromSummary">查看錯題與加強練習</button><button id="homeFromSummary">回單元選單</button></div>
+</section>
+<section id="analysis" aria-labelledby="analysisTitle" hidden>
+  <div class="actions"><button id="homeFromAnalysis">回單元選單</button></div>
+  <p class="tag">學習分析 · 針對性複習</p><h2 id="analysisTitle" tabindex="-1">錯題與加強練習</h2>
+  <p class="muted">根據已保留的完整檢查與提示紀錄整理。詞塊語序可能有不同寫法，未排成示範答案不等於不懂單字，也不代表其中每個文法都學不會。</p>
+  <div class="actions unitFilters" aria-label="篩選單元" id="analysisFilters"></div>
+  <div id="analysisStats" class="statGrid"></div>
+  <p id="analysisScope" class="muted"></p>
+  <h3>需要再練的題目</h3><div id="reviewList" class="reviewList"></div>
+  <h3>文法弱點參考</h3>
+  <p class="muted">依相關題目需要複習的比例排列。只統計有完整檢查或提示紀錄的題目；一題可能關聯多種文法，比例不是文法錯誤率。</p>
+  <div id="grammarStats"></div>
+  <p class="muted">加強練習另外保存，不改變原單元的計分。所有紀錄僅保存在這個瀏覽器。</p>
 </section>
 <dialog id="confirmReset" aria-labelledby="confirmTitle">
   <form method="dialog">
-    <h2 id="confirmTitle"></h2><p>只會清除這個單元的本輪紀錄，另一個單元的進度不會變。</p>
+    <h2 id="confirmTitle"></h2><p id="resetDescription">只會重設這個單元的本輪進度。</p>
     <div class="actions"><button value="cancel" autofocus>取消</button><button value="reset" class="primary">確認重練</button></div>
   </form>
 </dialog>
@@ -152,6 +187,39 @@ const units = [
    words:[['お水','おみず','水'],['メニュー','メニュー','菜單'],['二つ','ふたつ','兩個／兩份'],['紅茶','こうちゃ','紅茶'],['カレーライス','カレーライス','咖哩飯'],['アイスコーヒー','アイスコーヒー','冰咖啡'],['一つ','ひとつ','一個／一份'],['食事','しょくじ','用餐、餐點'],['持ってくる','もってくる','拿過來']]}
 ];
 
+const lessonUnits=[...units];
+const variantQuestions = [
+  restaurant('v-coffee','我喝果汁。',['私','は','ジュース','を','飲みます。'],['ジュース：果汁。','私 は ＋ 飲品 を ＋ 飲みます。'],['topic','object'],
+    '「は」標出主題，「を」標出喝的對象。','私是句子主題，果汁是動作對象。','私は牛乳を飲みます。','我喝牛奶。','我喝果汁。（先放「私は」）'),
+  restaurant('v-night','我早上不喝牛奶。',['私','は','朝','牛乳','を','飲みません。'],['牛乳（ぎゅうにゅう）：牛奶。','私 は ＋ 時間 ＋ 飲品 を ＋ 飲みません。'],['negative','object'],
+    '用「飲みません」表示禮貌否定。','「牛乳を」是喝的對象，句尾「飲みません」表示不喝。','私は朝ジュースを飲みません。','我早上不喝果汁。','我早上不喝牛奶。（先放「私は」）'),
+  restaurant('v-library','我昨天在公園散步了。',['私','は','昨日','公園','で','散歩しました。'],['公園（こうえん）：公園；散歩しました（さんぽしました）：散步了。','私 は ＋ 昨日 ＋ 場所 で ＋ 過去式動詞。'],['place','past'],
+    '「で」標示動作場所，「〜ました」表示已發生。','公園是散步的地點，散步已經發生，所以用「散歩しました」。','私は昨日学校で勉強しました。','我昨天在學校讀書了。','我昨天在公園散步了。（先放「私は」）'),
+  restaurant('v-rain','因為正在下雪，所以我在家工作。',['雪','が','降っているので、','家','で','仕事を','します。'],['雪（ゆき）：雪；仕事（しごと）：工作。','雪 が 降っているので、＋ 家 で ＋ 仕事をします。'],['subject','reason','place','object'],
+    '「ので」連接原因和結果。','「雪が降っている」是正在發生的情況；後面說因此在家工作。','雨が降っているので、家で料理をします。','因為正在下雨，所以我在家煮飯。','因為正在下雪，所以我在家工作。（先說原因，再放「家で」）'),
+  restaurant('v-tonight','今晚我打算在家看電影。',['今晩は','家','で','映画を','見る','つもりです。'],['映画（えいが）：電影；見る（みる）：看。','時間 ＋ 場所 で ＋ 動詞辭書形 ＋ つもりです。'],['intention','place','object'],
+    '「見る」是辭書形，可直接接「つもりです」。','先交代今晚、在家，再用「見るつもりです」說明打算。','今晩は家で料理をするつもりです。','今晚我打算在家煮飯。'),
+  restaurant('v-exam','因為明天有課，所以今晚我打算在家邊聽音樂邊讀書。',['明日は','授業が','あるので、','今晩は','家で','音楽を','聞きながら','勉強する','つもりです。'],['授業（じゅぎょう）：課；音楽（おんがく）：音樂。','原因 ので、＋ 時間 ＋ 場所 で ＋ 音楽を聞きながら ＋ 勉強するつもりです。'],['reason','while','intention','place','object','subject'],
+    '「聞きながら」表示邊聽；「勉強するつもりです」表示打算讀書。','「聞きます」去掉ます，接ながら；原因在前，主要動作和計畫在句尾。','明日は試験があるので、音楽を聞きながら勉強するつもりです。','因為明天有考試，所以我打算邊聽音樂邊讀書。'),
+  restaurant('v-water','請給我毛巾。',['おしぼり','を','ください。'],['おしぼり：餐廳提供的擦手濕巾。','物品 ＋ を ＋ ください。'],['request','object'],
+    '物品後加「をください」禮貌索取。','「おしぼりを」說要的物品，ください是請求。','スプーンをください。','請給我湯匙。'),
+  restaurant('v-menu','請給我三份蛋糕。',['ケーキ','を','三つ','お願いします。'],['三つ（みっつ）：三個／三份。','品項 ＋ を ＋ 數量 ＋ お願いします。'],['order','object'],
+    '品項和數量後接「お願いします」，用於禮貌點餐。','先說蛋糕，再交代三份，最後提出請求。','プリンを三つお願いします。','請給我三份布丁。'),
+  restaurant('v-tea','有綠茶嗎？',['緑茶','は','あります','か。'],['緑茶（りょくちゃ）：綠茶。','品項 ＋ は ＋ あります ＋ か。'],['exists','topic'],
+    '「〜はありますか」詢問是否有某樣東西。','綠茶是詢問主題，而「か」使句子成為問句。','牛乳はありますか。','有牛奶嗎？'),
+  restaurant('v-curry','那我選拉麵。',['では、','ラーメン','に','します。'],['ラーメン：拉麵。','では、＋ 選定的品項 ＋ にします。'],['choice'],
+    '「〜にします」表示確定自己的選擇。','拉麵是你選的品項，因此用ラーメンにします。','では、うどんにします。','那我選烏龍麵。'),
+  restaurant('v-coffee-order','請給我一杯果汁。',['ジュース','を','一つ','お願いします。'],['ジュース：果汁；一つ（ひとつ）：一個／一份。','品項 ＋ を ＋ 數量 ＋ お願いします。'],['order','object'],
+    '用「一つ」表達一份，再禮貌提出點餐。','「ジュースを」交代品項，一つ交代數量。','コーヒーを一つお願いします。','請給我一杯咖啡。'),
+  restaurant('v-timing','請在用餐前把湯匙拿過來。',['食事','の前に、','スプーン','を','持ってきて','ください。'],['スプーン：湯匙；持ってきて：拿過來。','名詞 ＋ の前に、＋ 物品 を ＋ 動詞て形 ＋ ください。'],['before','teRequest','object'],
+    '「の前に」表示之前，動詞て形＋ください表示請做某事。','先用食事の前に交代時間，再用持ってきてください提出請求。','食事の前に、フォークを持ってきてください。','請在用餐前把叉子拿過來。')
+];
+const reviewUnits=lessonUnits.flatMap(u=>u.questions.map((q,i)=>({
+  id:'review-'+u.id+'-'+q.id,title:u.title+'｜加強練習',review:true,sourceUnit:u.id,sourceQuestion:q.id,
+  questions:[variantQuestions[(u.id==='daily'?0:6)+i]],words:[]
+})));
+units.push(...reviewUnits);
+
 const storageKey = 'japanese-practice-units-v2';
 const oldKey = 'japanese-practice-progress-v1';
 const el = id => document.getElementById(id);
@@ -159,7 +227,7 @@ const integer = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
 const idList = (xs,count) => Array.isArray(xs) && new Set(xs).size===xs.length && xs.every(x=>integer(x,0,count-1));
 const signature = q => JSON.stringify(q.parts);
 const scoreTypes = q => [...q.types];
-let data = {version:2, units:{}};
+let data = {version:2, units:{},history:{}};
 let current = null, showingGrammar = false, feedback = '', resetTarget = null;
 let storageMessage = '', restoreMessage = '';
 function shuffled(n){
@@ -242,7 +310,11 @@ function snapshot(){
       else message='未能接續舊版紀錄；這次可從單元選單開始。';
     }
   }
-  const clean={...root,units:{}};
+  const clean={...root,units:{},history:{}};
+  for(const u of lessonUnits){
+    const archived=root.history?.[u.id];
+    if(Array.isArray(archived)) clean.history[u.id]=archived.map(r=>readRound(r,u)).filter(Boolean);
+  }
   for(const u of units){
     if(!Object.hasOwn(root.units,u.id))continue;
     const r=readRound(root.units[u.id],u);
@@ -284,6 +356,7 @@ function withWriteLock(task){
 }
 function viewRefresh(){
   if(!el('home').hidden){showHome(false,false);return}
+  if(!el('analysis').hidden){showAnalysis(false,false);return}
   if(!current)return;
   const round=data.units[current.id];
   if(!round){showHome(false,false);return}
@@ -297,7 +370,7 @@ function refresh(){
   const before=current?roundToken(data.units[current.id]):null;
   try{accept(snapshot())}catch{status('無法讀取最新存檔，請稍後重試。');return}
   const changed=current&&before!==roundToken(data.units[current.id]);
-  if(!el('home').hidden||changed){
+  if(!el('home').hidden||!el('analysis').hidden||changed){
     if(changed&&el('confirmReset').open){el('confirmReset').close();resetTarget=null}
     viewRefresh();
     if(changed)status('另一個分頁已更新這個單元，已顯示最新紀錄。');
@@ -305,7 +378,7 @@ function refresh(){
 }
 window.addEventListener('storage',e=>{if(e.key===storageKey||e.key===null)refresh()});
 window.addEventListener('focus',refresh);
-async function changeRound(u,edit,after,{expected=roundToken(data.units[u.id]),allowLatest=false}={}){
+async function changeRound(u,edit,after,{expected=roundToken(data.units[u.id]),allowLatest=false,archive=false}={}){
   if(busy)return;
   busy=true;
   try{
@@ -314,6 +387,15 @@ async function changeRound(u,edit,after,{expected=roundToken(data.units[u.id]),a
       if(!allowLatest&&roundToken(latest)!==expected)return {s,conflict:true};
       const next=edit(latest?structuredClone(latest):null);
       if(next!==undefined){
+        // Save the previous round before an intentional restart, without
+        // letting it affect the next round's score or another unit.
+        if(archive&&!u.review&&latest&&latest.records.some(r=>r.completed||r.attempts>0||r.hintLevel>0||r.incompleteChecks>0)){
+          s.root.history??={};
+          s.root.history[u.id]??=[];
+          s.root.history[u.id].push(latest);
+          s.clean.history[u.id]??=[];
+          s.clean.history[u.id].push(latest);
+        }
         // Preserve unrelated units (even unrecognized records) and metadata.
         if(!latest&&Object.hasOwn(s.root.units,u.id)){
           s.root.incompatibleRounds??={};
@@ -340,13 +422,13 @@ function button(target,label,fn,primary=false){
   const b=append(target,'button',label,primary?'primary':'');b.type='button';b.onclick=fn;return b;
 }
 function show(which, focusId){
-  for(const id of ['home','practice','summary'])el(id).hidden=id!==which;
+  for(const id of ['home','practice','summary','analysis'])el(id).hidden=id!==which;
   if(focusId){el(focusId).focus({preventScroll:true});window.scrollTo(0,which==='home'?0:el(which).getBoundingClientRect().top+window.scrollY-12)}
 }
 function showHome(focus=true, reload=true){
   if(reload)restore();
   const list=el('unitList');list.replaceChildren();
-  for(const u of units){
+  for(const u of lessonUnits){
     const round=data.units[u.id], completed=total(round), done=completed===u.questions.length;
     const card=append(list,'article','','unitCard');
     const heading=append(card,'h3',u.title);heading.id='heading-'+u.id;
@@ -358,6 +440,8 @@ function showHome(focus=true, reload=true){
     button(actions,done?'查看學習統整':round?'繼續練習':'開始練習',()=>done?showSummary(u):start(u),true);
     if(round)button(actions,done?'再練一次':'重新開始',()=>askReset(u));
   }
+  const stats=computeAnalysis('all');
+  el('homeAnalysisText').textContent=stats.rows.length?'目前 '+stats.rows.length+' 道題目適合複習。':stats.seen.count?'目前沒有需要複習的題目，仍可查看文法練習紀錄。':'先練習任一單元，有檢查或提示紀錄後就能看到分析。';
   show('home',focus?'homeTitle':null);
 }
 function openRound(u){
@@ -382,6 +466,7 @@ function renderPractice(){
   const {round,q,r}=practiceItem();
   const done=r.completed;
   el('practiceTitle').textContent=current.title+'：點選詞塊，組出完整句子';
+  el('homeFromPractice').textContent=current.review?'回錯題與加強練習':'回單元選單';
   el('level').textContent='第 '+(round.index+1)+' / '+current.questions.length+' 題';
   el('progressText').textContent='已完成 '+total(round)+' / '+current.questions.length+' 題 · 首次答對 '+firsts(round)+' 題';
   el('progressBar').max=current.questions.length;
@@ -412,7 +497,7 @@ function renderPractice(){
   for(const id of q.types)append(el('rules'),'li',grammar[id].join('：'));
   el('example').textContent=q.example;el('exampleZh').textContent=q.exampleZh;
   renderGrammar();
-  el('next').textContent=round.index===current.questions.length-1?'看學習統整':'下一題';
+  el('next').textContent=round.index===current.questions.length-1?(current.review?'看加強練習結果':'看學習統整'):'下一題';
 }
 function renderGrammar(){
   el('grammarDetail').hidden=!showingGrammar;
@@ -424,6 +509,8 @@ function showSummary(u,focus=true){
   const round=data.units[u.id];
   if(total(round)!==u.questions.length)return start(u);
   el('summaryTitle').textContent=u.title+'：本輪完成';
+  el('summaryWords').hidden=!!u.review;
+  el('analysisFromSummary').textContent=u.review?'回錯題與加強練習':'查看錯題與加強練習';
   el('summaryScore').textContent='已完成 '+total(round)+' / '+u.questions.length+' 題 · 首次答對 '+firsts(round)+' 題';
   const words=el('words'), review=el('grammarReview');
   words.replaceChildren();review.replaceChildren();
@@ -440,6 +527,7 @@ function askReset(u){
   resetTarget={u,expected:roundToken(data.units[u.id])};
   const dialog=el('confirmReset');dialog.returnValue='';
   el('confirmTitle').textContent='要重新練習「'+u.title+'」嗎？';
+  el('resetDescription').textContent=u.review?'只會重設這道加強練習。原單元進度及錯題紀錄不會變。':'只會重設這個單元的本輪進度，既有作答紀錄仍可在學習分析查看，另一個單元不受影響。';
   dialog.showModal();
 }
 el('confirmReset').querySelector('form').onsubmit=event=>{
@@ -448,11 +536,14 @@ el('confirmReset').querySelector('form').onsubmit=event=>{
   const value=event.submitter?.value;
   el('confirmReset').close();
   if(!target||value!=='reset')return;
-  changeRound(target.u,()=>blankRound(target.u),()=>openRound(target.u),{expected:target.expected});
+  changeRound(target.u,()=>blankRound(target.u),()=>openRound(target.u),{expected:target.expected,archive:true});
 };
 el('confirmReset').oncancel=()=>{resetTarget=null};
-el('homeFromPractice').onclick=()=>showHome();
+el('homeFromPractice').onclick=()=>current?.review?showAnalysis():showHome();
 el('homeFromSummary').onclick=()=>showHome();
+el('openAnalysis').onclick=()=>{analysisFilter='all';showAnalysis()};
+el('homeFromAnalysis').onclick=()=>showHome();
+el('analysisFromSummary').onclick=()=>{if(!current?.review)analysisFilter=current.id;showAnalysis()};
 el('restart').onclick=()=>askReset(current);
 el('retry').onclick=()=>askReset(current);
 el('grammarToggle').onclick=()=>{showingGrammar=!showingGrammar;renderGrammar()};
@@ -485,6 +576,81 @@ el('next').onclick=()=>{
   editCurrent((round,q,r)=>{if(!r.completed||round.index===current.questions.length-1)return false;round.index++},
     ()=>{feedback='';showingGrammar=false;renderPractice();show('practice','practiceTitle')});
 };
+// A complete wrong check is an observed result, not a diagnosis. A hint is
+// independent evidence of support used; incomplete checks do not enter the score.
+let analysisFilter='all';
+function computeAnalysis(filter){
+  const rows=[],byGrammar={},seen={count:0,wrong:0,hint:0,unknown:0};
+  for(const u of lessonUnits){
+    if(filter!=='all'&&filter!==u.id)continue;
+    const archived=data.history?.[u.id]??[], rounds=[...archived,...(data.units[u.id]?[data.units[u.id]]:[])];
+    for(const [i,q] of u.questions.entries()){
+      let observed=0, wrong=0, maxHint=0, related=0, unknown=0, currentWrong=0,currentHint=0;
+      for(const [ri,round] of rounds.entries()){
+        const r=round.records[i];
+        if(r.completed&&(r.attempts===null||r.hintLevel===null)){unknown++;continue}
+        if(r.attempts>0||r.hintLevel>0){
+          observed++;
+          const misses=Math.max(0,(r.attempts??0)-Number(r.completed));
+          wrong+=misses;maxHint=Math.max(maxHint,r.hintLevel??0);
+          if(misses||r.hintLevel>0)related++;
+          if(data.units[u.id]&&ri===rounds.length-1){currentWrong=misses;currentHint=r.hintLevel??0}
+        }
+      }
+      seen.unknown+=unknown;seen.count+=observed;seen.wrong+=wrong;
+      // Count distinct questions with hints (not number of clicks or incorrect vocabulary).
+      if(maxHint)seen.hint++;
+      for(const type of q.types){
+        const g=byGrammar[type]??={type,related:0,observed:0,questions:0};
+        g.related+=related;g.observed+=observed;g.questions++;
+      }
+      if(wrong||maxHint)rows.push({u,q,wrong,maxHint,observed,related,currentWrong,currentHint});
+    }
+  }
+  rows.sort((a,b)=>Number(b.wrong>0)-Number(a.wrong>0)||b.wrong-a.wrong||b.maxHint-a.maxHint);
+  return {rows,byGrammar:Object.values(byGrammar).filter(g=>g.observed).sort((a,b)=>b.related/b.observed-a.related/a.observed||b.related-a.related),seen};
+}
+function showAnalysis(focus=true,reload=true){
+  if(reload)restore();
+  current=null;
+  const filters=el('analysisFilters');filters.replaceChildren();
+  for(const [id,label] of [['all','全部單元'],...lessonUnits.map(u=>[u.id,u.title])]){
+    const b=button(filters,label,()=>{analysisFilter=id;showAnalysis(false,false)});
+    b.setAttribute('aria-pressed',String(id===analysisFilter));
+  }
+  const {rows,byGrammar,seen}=computeAnalysis(analysisFilter);
+  const stats=el('analysisStats');stats.replaceChildren();
+  for(const [n,label] of [[rows.length,'需要複習的題目'],[seen.wrong,'完整排列未通過次數'],[seen.hint,'使用過提示的題目']]){
+    const item=append(stats,'div','','stat');append(item,'strong',String(n));append(item,'span',label);
+  }
+  el('analysisScope').textContent='統計範圍：本輪與已重練的舊輪。已觀察 '+seen.count+' 題次（同題不同輪分開計算）。'+(seen.unknown?' 另有 '+seen.unknown+' 題次舊版細節不完整，不列入判斷。':'');
+  const list=el('reviewList');list.replaceChildren();
+  if(!rows.length)append(list,'p',seen.count?'目前沒有完整排列未通過或使用提示的紀錄。可以繼續練習其他題目。':'還沒有足夠的作答或提示紀錄。先選擇日常生活或餐廳點餐開始練習。','muted');
+  for(const {u,q,wrong,maxHint,related,currentWrong,currentHint} of rows){
+    const card=append(list,'article','','reviewCard');
+    append(card,'span',u.title,'badge');append(card,'h4',q.zh);
+    if(wrong)append(card,'span','未通過 '+wrong+' 次','badge');
+    if(maxHint)append(card,'span',maxHint===3?'曾看過完整答案':'曾用第 '+maxHint+' 階段提示','badge');
+    append(card,'p','涉及：'+q.types.map(t=>grammar[t][0]).join('、'),'muted');
+    append(card,'p','需複習 '+related+' 輪'+(currentWrong||currentHint?'（包含本輪）':'（來自先前練習）'),'muted');
+    const detail=append(card,'details','');append(detail,'summary','回顧原題答案與文法');
+    append(detail,'p',q.parts.join(''),'sentence').lang='ja';append(detail,'p',q.note);
+    const review=reviewUnits.find(v=>v.sourceUnit===u.id&&v.sourceQuestion===q.id), r=data.units[review.id];
+    if(r&&total(r)===1){
+      append(card,'p','已完成加強練習；仍可再練。','muted');
+      button(card,'查看加強練習結果',()=>showSummary(review));button(card,'再練一次',()=>askReset(review));
+    }else button(card,r?'繼續加強練習':'練習同文法新題目',()=>start(review),true);
+  }
+  const gs=el('grammarStats');gs.replaceChildren();
+  if(!byGrammar.length)append(gs,'p','完成一次檢查或使用提示後，就會顯示相關文法。','muted');
+  for(const g of byGrammar){
+    const item=append(gs,'div','','grammarStat');append(item,'strong',grammar[g.type][0]);
+    append(item,'p','相關題次 '+g.related+' / '+g.observed+' 需要複習'+(g.observed<3?'（樣本少）':''));
+    const bar=append(item,'progress','');bar.max=g.observed;bar.value=g.related;bar.setAttribute('aria-label',grammar[g.type][0]+'：相關題次需要複習的比例');
+    append(item,'p',grammar[g.type][1],'muted');
+  }
+  show('analysis',focus?'analysisTitle':null);
+}
 restore();showHome(false,false);
 
 </script></body></html>

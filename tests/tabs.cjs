@@ -33,9 +33,10 @@ async function solve(p){for(let i=0,n=await p.locator('#bank button').count();i<
    assert.equal((await storage(b)).units.restaurant.records[0].hintLevel,2);
    // Same unit, simultaneous stale mutations. One edit may win; the other must not overwrite it.
    await tap(a,'homeFromSummary');await start(a,'restaurant');
-   await Promise.all([a.evaluate(()=>changeRound(current,r=>{r.records[0].hintLevel=3;r.records[0].answerRevealed=true;return r})),b.evaluate(()=>changeRound(current,r=>{r.records[0].selected.push(0);return r}))]);
+   const expected=await a.evaluate(()=>roundToken(data.units.restaurant));
+   await Promise.all([a.evaluate(expected=>changeRound(current,r=>{r.records[0].hintLevel=3;r.records[0].answerRevealed=true;return r},null,{expected}),expected),b.evaluate(expected=>changeRound(current,r=>{r.records[0].selected.push(0);return r},null,{expected}),expected)]);
    s=await storage(a);
-   assert(s.units.restaurant.records[0].hintLevel===3||s.units.restaurant.records[0].selected.includes(0));
+   assert.notEqual(s.units.restaurant.records[0].hintLevel===3,s.units.restaurant.records[0].selected.includes(0),'exactly one stale-snapshot mutation wins');
    assert.equal(s.units.daily.records.filter(r=>r.completed).length,6);
    // Confirm reset only after latest check; unrelated records are byte-for-byte stable.
    await a.reload();const before=JSON.stringify((await storage(a)).units.restaurant);
