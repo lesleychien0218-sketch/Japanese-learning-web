@@ -222,32 +222,116 @@ function migrateLegacy(raw){
     hintLevel:s.hintLevel,answerRevealed:s.hintLevel===3,completed:s.solved,firstCorrect:activeEarned});
   return readRound(round,u);
 }
-function save(){
-  try {localStorage.setItem(storageKey,JSON.stringify(data));storageMessage='進度只保存在目前的瀏覽器，不會跨裝置同步。'}
-  catch {storageMessage='目前無法儲存進度；關閉網頁後，本次紀錄可能遺失。'}
-  el('saveStatus').textContent=[restoreMessage,storageMessage].filter(Boolean).join(' ');
-}
-function restore(){
-  try {
-    const raw=localStorage.getItem(storageKey);
-    if(raw!==null){
-      const saved=JSON.parse(raw);
-      if(saved.version!==2||!saved.units||typeof saved.units!=='object')throw new Error('Invalid storage format');
-      for(const u of units){
-        if(!Object.hasOwn(saved.units,u.id))continue;
-        const r=readRound(saved.units[u.id],u);
-        if(r)data.units[u.id]=r;
-        else restoreMessage+='「'+u.title+'」的舊紀錄與目前題目不相容，請開始新一輪。';
-      }
-      return;
-    }
+// All writes are serialized across tabs, and each write only replaces the chosen round.
+const lockName = storageKey + ':write';
+let busy=false, pendingRefresh=false;
+document.addEventListener('click',event=>{if(busy){event.preventDefault();event.stopImmediatePropagation()}},true);
+const roundToken = r => JSON.stringify(r ?? null);
+function snapshot(){
+  const raw=localStorage.getItem(storageKey);
+  let root={version:2,units:{}}, message='';
+  if(raw!==null){
+    root=JSON.parse(raw);
+    if(root.version!==2||!root.units||typeof root.units!=='object'||Array.isArray(root.units))
+      throw new Error('Invalid storage format');
+  }else{
     const legacy=localStorage.getItem(oldKey);
     if(legacy){
       const r=migrateLegacy(legacy);
-      if(r){data.units.daily=r;restoreMessage='已保留舊版的日常生活進度。'}
-      else restoreMessage='未能接續舊版紀錄；這次可從單元選單開始。';
+      if(r){root.units.daily=r;message='已保留舊版的日常生活進度。'}
+      else message='未能接續舊版紀錄；這次可從單元選單開始。';
     }
-  } catch {restoreMessage='目前無法讀取舊的練習紀錄。'}
+  }
+  const clean={...root,units:{}};
+  for(const u of units){
+    if(!Object.hasOwn(root.units,u.id))continue;
+    const r=readRound(root.units[u.id],u);
+    if(r)clean.units[u.id]=r;
+    else message+='「'+u.title+'」的舊紀錄與目前題目不相容，請開始新一輪。';
+  }
+  return {root,clean,message,needsMigration:raw===null&&Object.keys(root.units).length>0};
+}
+function status(message=''){
+  el('saveStatus').textContent=[restoreMessage,storageMessage,message].filter(Boolean).join(' ');
+}
+function accept(s){
+  data=s.clean;restoreMessage=s.message;
+  storageMessage='進度只保存在目前的瀏覽器，不會跨裝置同步。';status();
+}
+function restore(){
+  try{accept(snapshot())}
+  catch{storageMessage='目前無法讀取舊的練習紀錄，先不覆蓋存檔。';status()}
+}
+// Web Locks is available on modern HTTPS browsers. Use an IndexedDB read/write
+// transaction as a cross-tab mutex on browsers without Web Locks.
+function withWriteLock(task){
+  if(navigator.locks?.request)return navigator.locks.request(lockName,task);
+  return new Promise((resolve,reject)=>{
+    let req;
+    try{req=indexedDB.open(lockName,1)}catch(e){reject(e);return}
+    req.onupgradeneeded=()=>{req.result.createObjectStore('mutex')};
+    req.onerror=()=>reject(req.error);
+    req.onblocked=()=>reject(new Error('storage lock blocked'));
+    req.onsuccess=()=>{
+      const db=req.result, tx=db.transaction('mutex','readwrite');
+      let result, failure;
+      const get=tx.objectStore('mutex').get('lock');
+      get.onsuccess=()=>{try{result=task()}catch(e){failure=e;tx.abort()}};
+      tx.oncomplete=()=>{db.close();resolve(result)};
+      tx.onabort=()=>{db.close();reject(failure??tx.error)};
+    };
+  });
+}
+function viewRefresh(){
+  if(!el('home').hidden){showHome(false,false);return}
+  if(!current)return;
+  const round=data.units[current.id];
+  if(!round){showHome(false,false);return}
+  if(!el('summary').hidden){
+    if(total(round)===current.questions.length)showSummary(current,false);
+    else{feedback='';showingGrammar=false;renderPractice();show('practice')}
+  }else{feedback='';showingGrammar=false;renderPractice()}
+}
+function refresh(){
+  if(busy){pendingRefresh=true;return}
+  const before=current?roundToken(data.units[current.id]):null;
+  try{accept(snapshot())}catch{status('無法讀取最新存檔，請稍後重試。');return}
+  const changed=current&&before!==roundToken(data.units[current.id]);
+  if(!el('home').hidden||changed){
+    if(changed&&el('confirmReset').open){el('confirmReset').close();resetTarget=null}
+    viewRefresh();
+    if(changed)status('另一個分頁已更新這個單元，已顯示最新紀錄。');
+  }
+}
+window.addEventListener('storage',e=>{if(e.key===storageKey||e.key===null)refresh()});
+window.addEventListener('focus',refresh);
+async function changeRound(u,edit,after,{expected=roundToken(data.units[u.id]),allowLatest=false}={}){
+  if(busy)return;
+  busy=true;
+  try{
+    const result=await withWriteLock(()=>{
+      const s=snapshot(), latest=s.clean.units[u.id];
+      if(!allowLatest&&roundToken(latest)!==expected)return {s,conflict:true};
+      const next=edit(latest?structuredClone(latest):null);
+      if(next!==undefined){
+        // Preserve unrelated units (even unrecognized records) and metadata.
+        if(!latest&&Object.hasOwn(s.root.units,u.id)){
+          s.root.incompatibleRounds??={};
+          s.root.incompatibleRounds[u.id]??=[];
+          s.root.incompatibleRounds[u.id].push(s.root.units[u.id]);
+        }
+        s.root.units[u.id]=next;s.clean.units[u.id]=next;
+      }
+      if(next!==undefined||s.needsMigration)localStorage.setItem(storageKey,JSON.stringify(s.root));
+      return {s,conflict:false};
+    });
+    accept(result.s);
+    if(result.conflict){viewRefresh();status('另一個分頁已更新這個單元，本次操作未覆蓋紀錄，請再試一次。')}
+    else after?.();
+  }catch(e){
+    console.warn('Progress could not be saved',e);
+    status('目前無法安全儲存進度，本次操作沒有覆蓋原紀錄，請重新整理後再試。');
+  }finally{busy=false;if(pendingRefresh){pendingRefresh=false;refresh()}}
 }
 const append=(target,tag,value,className='')=>{
   const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;target.append(node);return node;
@@ -259,7 +343,8 @@ function show(which, focusId){
   for(const id of ['home','practice','summary'])el(id).hidden=id!==which;
   if(focusId){el(focusId).focus({preventScroll:true});window.scrollTo(0,which==='home'?0:el(which).getBoundingClientRect().top+window.scrollY-12)}
 }
-function showHome(focus=true){
+function showHome(focus=true, reload=true){
+  if(reload)restore();
   const list=el('unitList');list.replaceChildren();
   for(const u of units){
     const round=data.units[u.id], completed=total(round), done=completed===u.questions.length;
@@ -275,15 +360,19 @@ function showHome(focus=true){
   }
   show('home',focus?'homeTitle':null);
 }
-function start(u){
+function openRound(u){
   current=u;
-  if(!data.units[u.id])data.units[u.id]=blankRound(u);
   let round=data.units[u.id];
   if(total(round)===u.questions.length)return showSummary(u);
   showingGrammar=false;feedback='';
-  renderPractice();
-  show('practice','practiceTitle');
-  save();
+  renderPractice();show('practice','practiceTitle');
+}
+function start(u){
+  changeRound(u,r=>r?undefined:blankRound(u),()=>openRound(u),{allowLatest:true});
+}
+function editCurrent(edit,after){
+  const u=current;
+  changeRound(u,round=>{const next=edit(round,u.questions[round.index],round.records[round.index]);return next===false?undefined:round},after);
 }
 function practiceItem(){
   const round=data.units[current.id], q=current.questions[round.index], r=round.records[round.index];
@@ -302,14 +391,12 @@ function renderPractice(){
   answer.replaceChildren();bank.replaceChildren();
   for(const id of r.selected){
     const b=button(answer,q.parts[id],()=>{
-      r.selected=r.selected.filter(x=>x!==id);feedback='';renderPractice();save();
-      bank.querySelector('[data-tile="'+id+'"]').focus();
+      editCurrent((round,q,r)=>{if(r.completed)return false;r.selected=r.selected.filter(x=>x!==id)},()=>{feedback='';renderPractice();bank.querySelector('[data-tile="'+id+'"]')?.focus()});
     });b.dataset.tile=id;b.disabled=done;b.setAttribute('aria-label','移除 '+q.parts[id]);
   }
   for(const id of r.options){
     const b=button(bank,q.parts[id],()=>{
-      r.selected.push(id);feedback='';renderPractice();save();
-      (bank.querySelector('button:not(:disabled)')??el('check')).focus({preventScroll:true});
+      editCurrent((round,q,r)=>{if(r.completed||r.selected.includes(id))return false;r.selected.push(id)},()=>{feedback='';renderPractice();(bank.querySelector('button:not(:disabled)')??el('check')).focus({preventScroll:true})});
     });b.dataset.tile=id;b.disabled=done||r.selected.includes(id);
   }
   el('check').disabled=done;el('reset').disabled=done;el('hint').disabled=done||r.hintLevel>=3;
@@ -332,7 +419,7 @@ function renderGrammar(){
   el('grammarToggle').setAttribute('aria-expanded',String(showingGrammar));
   el('grammarToggle').textContent=showingGrammar?'收起文法規則與例句':'看文法規則與例句';
 }
-function showSummary(u){
+function showSummary(u,focus=true){
   current=u;
   const round=data.units[u.id];
   if(total(round)!==u.questions.length)return start(u);
@@ -347,22 +434,21 @@ function showSummary(u){
   for(const type of new Set(u.questions.flatMap(q=>q.types))){
     append(review,'dt',grammar[type][0]);append(review,'dd',grammar[type][1]);
   }
-  show('summary','summaryTitle');
+  show('summary',focus?'summaryTitle':null);
 }
 function askReset(u){
-  resetTarget=u;
+  resetTarget={u,expected:roundToken(data.units[u.id])};
   const dialog=el('confirmReset');dialog.returnValue='';
   el('confirmTitle').textContent='要重新練習「'+u.title+'」嗎？';
   dialog.showModal();
 }
 el('confirmReset').querySelector('form').onsubmit=event=>{
   event.preventDefault();
-  const u=resetTarget;resetTarget=null;
+  const target=resetTarget;resetTarget=null;
   const value=event.submitter?.value;
   el('confirmReset').close();
-  if(!u||value!=='reset')return;
-  data.units[u.id]=blankRound(u);
-  start(u);
+  if(!target||value!=='reset')return;
+  changeRound(target.u,()=>blankRound(target.u),()=>openRound(target.u),{expected:target.expected});
 };
 el('confirmReset').oncancel=()=>{resetTarget=null};
 el('homeFromPractice').onclick=()=>showHome();
@@ -371,38 +457,34 @@ el('restart').onclick=()=>askReset(current);
 el('retry').onclick=()=>askReset(current);
 el('grammarToggle').onclick=()=>{showingGrammar=!showingGrammar;renderGrammar()};
 el('check').onclick=()=>{
-  const {q,r}=practiceItem();
-  if(r.completed)return;
-  if(r.selected.length!==q.parts.length){
-    r.incompleteChecks=(r.incompleteChecks??0)+1;feedback='還有詞塊沒放進句子，先試著全部排完。';
-  } else {
-    r.attempts++;
-    if(r.selected.every((id,i)=>q.parts[id]===q.parts[i])){
-      // Canonical IDs are needed for stable restore even if identical tiles trade places.
-      r.selected=q.parts.map((_,i)=>i);
-      r.completed=true;r.firstCorrect=r.attempts===1&&!r.answerRevealed;feedback='';
-    } else feedback='再試一次。這裡依示範語序檢查，你也可以看看提示。';
-  }
-  renderPractice();save();
-  if(r.completed)el('correctTitle').focus();
+  let nextFeedback='';
+  editCurrent((round,q,r)=>{
+    if(r.completed)return false;
+    if(r.selected.length!==q.parts.length){
+      r.incompleteChecks=(r.incompleteChecks??0)+1;
+      nextFeedback='還有詞塊沒放進句子，先試著全部排完。';
+    }else{
+      r.attempts++;
+      if(r.selected.every((id,i)=>q.parts[id]===q.parts[i])){
+        r.selected=q.parts.map((_,i)=>i);
+        r.completed=true;r.firstCorrect=r.attempts===1&&!r.answerRevealed;
+      }else nextFeedback='再試一次。這裡依示範語序檢查，你也可以看看提示。';
+    }
+  },()=>{feedback=nextFeedback;renderPractice();if(practiceItem().r.completed)el('correctTitle').focus()});
 };
 el('reset').onclick=()=>{
-  const {r}=practiceItem();
-  if(r.completed)return;
-  r.selected=[];feedback='';renderPractice();save();
+  editCurrent((round,q,r)=>{if(r.completed)return false;r.selected=[]},()=>{feedback='';renderPractice()});
 };
 el('hint').onclick=()=>{
-  const {r}=practiceItem();
-  if(r.completed||r.hintLevel>=3)return;
-  r.hintLevel++;r.answerRevealed=r.hintLevel===3;renderPractice();save();
+  editCurrent((round,q,r)=>{if(r.completed||r.hintLevel>=3)return false;r.hintLevel++;r.answerRevealed=r.hintLevel===3},()=>renderPractice());
 };
 el('next').onclick=()=>{
   const {round,r}=practiceItem();
   if(!r.completed)return;
   if(round.index===current.questions.length-1)return showSummary(current);
-  round.index++;feedback='';showingGrammar=false;renderPractice();save();
-  show('practice','practiceTitle');
+  editCurrent((round,q,r)=>{if(!r.completed||round.index===current.questions.length-1)return false;round.index++},
+    ()=>{feedback='';showingGrammar=false;renderPractice();show('practice','practiceTitle')});
 };
-restore();showHome(false);save();
+restore();showHome(false,false);
 
 </script></body></html>
